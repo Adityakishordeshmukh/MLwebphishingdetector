@@ -1,0 +1,229 @@
+<<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phishing URL Detector</title>
+    <!-- Load Tailwind CSS for modern styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Use a clean, modern font */
+        body { font-family: 'Inter', sans-serif; }
+        /* Custom styles for loading spinner */
+        .loader {
+            border-top-color: #3498db;
+            -webkit-animation: spin 1s linear infinite;
+            animation: spin 1s linear infinite;
+        }
+        @-webkit-keyframes spin {
+            0% { -webkit-transform: rotate(0deg); }
+            100% { -webkit-transform: rotate(360deg); }
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center p-4">
+
+    <div class="container mx-auto max-w-3xl w-full">
+        
+        <!-- Navigation Link to About Page -->
+        <div class="text-center mb-4">
+            <!-- This link works because app.py has an @app.route('/about') -->
+            <a href="/about" class="text-blue-600 hover:text-blue-800 font-medium transition duration-150">
+                Project Info & Team &rarr;
+            </a>
+        </div>
+
+        <div class="bg-white shadow-2xl rounded-2xl p-8 md:p-12">
+            
+            <!-- Header -->
+            <div class="text-center mb-8">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 text-blue-600 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12 12 0 0012 21.054a12 12 0 008.618-15.07z" />
+                </svg>
+                <h1 class="text-4xl font-extrabold text-gray-900 mt-4">Phishing URL Detector</h1>
+                <p class="text-lg text-gray-500 mt-2">Enter a URL to check if it's legitimate or a phishing attempt.</p>
+            </div>
+
+            <!-- URL Input Form -->
+            <form id="urlForm" class="space-y-6">
+                <div>
+                    <label for="urlInput" class="block text-sm font-medium text-gray-700">URL to Analyze</label>
+                    <input type="text" id="urlInput" value="http://www.accsystemprblemhelp.site/checkpoint" class="mt-1 block w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 text-lg" placeholder="https://www.google.com">
+                </div>
+                
+                <!-- Main Predict Button -->
+                <div>
+                    <button type="submit" id="predictButton" class="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-lg font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition duration-150">
+                        <!-- Loader icon (hidden by default) -->
+                        <div id="loader" class="loader ease-linear rounded-full border-4 border-t-4 border-gray-200 h-6 w-6 mr-3 hidden"></div>
+                        <span id="buttonText">Predict Safety</span>
+                    </button>
+                </div>
+            </form>
+
+            <!-- Results Section -->
+            <div id="resultSection" class="mt-10 hidden">
+                <h2 class="text-2xl font-bold text-gray-900 mb-4">Analysis Result</h2>
+                
+                <!-- Main Result Box -->
+                <div id="resultBox" class="p-6 rounded-lg mb-6">
+                    <h3 id="resultText" class_safe="text-3xl font-bold text-green-800" class_phish="text-3xl font-bold text-red-800"></h3>
+                    <p id="probabilityText" class_safe="text-lg text-green-700" class_phish="text-lg text-red-700"></p>
+                </div>
+
+                <!-- Error Message Box -->
+                <div id="errorBox" class="p-6 rounded-lg bg-red-100 text-red-800 hidden">
+                    <h3 id="errorText" class="text-xl font-bold"></h3>
+                    <p id="errorDetail" class="text-md"></p>
+                </div>
+
+                <!-- Features Table -->
+                <h3 class="text-xl font-semibold text-gray-800 mt-8 mb-3">Extracted Features (1 = Suspicious)</h3>
+                <div class="overflow-x-auto bg-gray-50 p-4 rounded-lg border">
+                    <table id="featuresTable" class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-100">
+                            <tr>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Feature Name</th>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Value</th>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Feature Name</th>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Value</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200" id="featuresTableBody">
+                            <!-- JS will populate this -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // Get elements
+        const form = document.getElementById('urlForm');
+        const predictButton = document.getElementById('predictButton');
+        const buttonText = document.getElementById('buttonText');
+        const loader = document.getElementById('loader');
+        const resultSection = document.getElementById('resultSection');
+        const resultBox = document.getElementById('resultBox');
+        const resultText = document.getElementById('resultText');
+        const probabilityText = document.getElementById('probabilityText');
+        const featuresTableBody = document.getElementById('featuresTableBody');
+        const errorBox = document.getElementById('errorBox');
+        const errorText = document.getElementById('errorText');
+        const errorDetail = document.getElementById('errorDetail');
+
+        // Listen for form submission
+        form.addEventListener('submit', function(e) {
+            e.preventDefault(); // Stop form from reloading page
+            const url = document.getElementById('urlInput').value;
+
+            // Show loader and hide old results
+            loader.classList.remove('hidden');
+            predictButton.disabled = true;
+            buttonText.textContent = 'Analyzing...';
+            resultSection.classList.add('hidden');
+            errorBox.classList.add('hidden');
+
+            // --- API Call to Python Backend ---
+            // This relative path will work because the page is served from the same server.
+            const apiUrl = '/predict';
+
+            fetch(apiUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ url: url })
+            })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error(`Server responded with status: ${response.status}`);
+                }
+                return response.json();
+            })
+            .then(data => {
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+                displayResults(data);
+            })
+            .catch(error => {
+                displayError('CONNECTION ERROR', `Could not connect to the backend server. Is the Python server (app.py) running? Error: ${error.message}`);
+            })
+            .finally(() => {
+                // Hide loader
+                loader.classList.add('hidden');
+                predictButton.disabled = false;
+                buttonText.textContent = 'Predict Safety';
+            });
+        });
+
+        function displayResults(data) {
+            resultSection.classList.remove('hidden');
+            errorBox.classList.add('hidden');
+
+            if (data.prediction === 1) {
+                // PHISHING
+                resultText.textContent = 'PHISHING';
+                resultText.className = resultText.getAttribute('class_phish');
+                probabilityText.textContent = `Confidence: ${data.phishing_probability}%`;
+                probabilityText.className = probabilityText.getAttribute('class_phish');
+                resultBox.className = 'p-6 rounded-lg mb-6 bg-red-100 border border-red-300';
+            } else {
+                // LEGITIMATE
+                resultText.textContent = 'LEGITIMATE';
+                resultText.className = resultText.getAttribute('class_safe');
+                probabilityText.textContent = `Confidence: ${100 - data.phishing_probability}%`;
+                probabilityText.className = probabilityText.getAttribute('class_safe');
+                resultBox.className = 'p-6 rounded-lg mb-6 bg-green-100 border border-green-300';
+            }
+
+            // Populate features table
+            featuresTableBody.innerHTML = ''; // Clear old results
+            const features = data.features;
+            const keys = Object.keys(features);
+            for (let i = 0; i < keys.length; i += 2) {
+                const row = document.createElement('tr');
+                
+                let key1 = keys[i];
+                let val1 = features[key1];
+                row.innerHTML += `
+                    <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-800">${key1}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-sm ${val1 === 1 ? 'text-red-600 font-bold' : 'text-gray-600'}">${val1}</td>
+                `;
+                
+                if (keys[i+1]) {
+                    let key2 = keys[i+1];
+                    let val2 = features[key2];
+                     row.innerHTML += `
+                        <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-800">${key2}</td>
+                        <td class="px-4 py-3 whitespace-nowrap text-sm ${val2 === 1 ? 'text-red-600 font-bold' : 'text-gray-600'}">${val2}</td>
+                    `;
+                } else {
+                    row.innerHTML += '<td></td><td></td>';
+                }
+                
+                featuresTableBody.appendChild(row);
+            }
+        }
+
+        function displayError(title, detail) {
+            resultSection.classList.remove('hidden');
+            errorBox.classList.remove('hidden');
+            resultBox.className = '';
+            resultText.textContent = '';
+            probabilityText.textContent = '';
+
+            errorText.textContent = title;
+            errorDetail.textContent = detail;
+        }
+    </script>
+
+</body>
+</html>
